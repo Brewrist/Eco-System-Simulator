@@ -1,3 +1,7 @@
 *.exe
 *.dsym
-main
+mainbuild/
+*.exe
+*.dll
+*.pptx
+build/
