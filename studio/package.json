@@ -1,0 +1,13 @@
+{
+  "name": "ecosim-studio",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test tests/*.test.js",
+    "build": "node build.js",
+    "bench": "node tests/bench.js",
+    "start": "node server.js"
+  },
+  "engines": { "node": ">=22" }
+}

@@ -1,0 +1,29 @@
+name: EcoSim Studio
+on:
+  push:
+    paths: ['studio/**', '.github/workflows/studio.yml']
+  pull_request:
+    paths: ['studio/**', '.github/workflows/studio.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test-and-build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: studio
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm test
+      - run: npm run build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: EcoSim-offline
+          path: studio/dist/EcoSim.html
+          if-no-files-found: error
