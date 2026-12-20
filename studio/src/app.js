@@ -1,4 +1,5 @@
 import { presets, traits, controls, roles, colors, makeSpecies, validate } from './data.js'
+import { HabitatView, themes } from './view.js'
 import { icon } from './icons.js'
 import { plot } from './plot.js'
 import { archive, download, csv, compareObservations, parseNative } from './storage.js'
@@ -7,7 +8,8 @@ const $ = (id) => document.getElementById(id)
 const esc = (s) =>
   String(s).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;')
 const fmt = (n) => Math.round(n).toLocaleString('en-US')
-const picture = (id) => './assets/' + id + '.webp'
+const habitat = new HabitatView($('world'))
+let frame
 const worker = new Worker(new URL('./worker.js', import.meta.url), { type: 'module' })
 const pending = new Map()
 let serial = 0,
@@ -49,6 +51,7 @@ worker.onmessage = ({ data }) => {
   if (data.error) call.reject(Error(data.error))
   else {
     named = data.named
+    if (data.frame) frame = data.frame
     call.resolve(data.result)
   }
 }
@@ -61,6 +64,7 @@ function ask(type, params = {}) {
 function setPlay(value) {
   clearTimeout(timer)
   playing = value
+  habitat.play(value, Number($('speed').value))
   $('status').textContent = playing ? 'Running' : 'Paused'
   $('status').classList.toggle('live', playing)
   $('play').innerHTML = icon(playing ? 'pause' : 'play', 19)
@@ -70,10 +74,14 @@ function setPlay(value) {
 }
 function schedule() {
   clearTimeout(timer)
-  if (playing && !locked) timer = setTimeout(() => advance(1), 1000 / Number($('speed').value))
+  if (playing && !locked)
+    timer = setTimeout(
+      () => advance(1),
+      (1000 * (habitat.t < 1 ? 1 - habitat.t : 1)) / Number($('speed').value)
+    )
 }
 let inFlight = Promise.resolve()
-function advance(days) {
+function advance(days, preview = false) {
   if (locked) return
   locked = true
   const env = { ...cfg.env }
@@ -81,6 +89,7 @@ function advance(days) {
     .then((samples) => {
       for (const sample of samples) rows.push({ ...sample, env })
       if (rows.length > 36501) rows.splice(0, rows.length - 36501)
+      habitat.update(frame, playing || preview)
       refresh()
       if (!last().alive) setPlay(false)
     })
@@ -107,15 +116,13 @@ async function load(config, save = null, preview = false) {
     rows = save?.rows ?? [{ ...start, env: { ...cfg.env } }]
     dirty = false
     $('name').textContent = cfg.name
-    $('art').src = picture(cfg.biome)
-    $('art').alt = presets[cfg.biome].name + ' habitat illustration'
+    habitat.configure(cfg)
     zoom(1)
-    terrain()
+    habitat.update(frame, false)
     sliders()
     roster()
-    markers()
     refresh()
-    if (preview) await advance(365)
+    if (preview) await advance(90, true)
     if (!save) setPlay(true)
   } finally {
     clearTimeout(busyTimer)
@@ -133,11 +140,6 @@ function refresh() {
   $('day').textContent = 'Day ' + fmt(last().day)
   $('year').textContent = 'Year ' + fmt(Math.max(1, Math.ceil(last().day / 365)))
   document.querySelectorAll('[data-count]').forEach((el) => (el.textContent = fmt(named[el.dataset.count])))
-  document.querySelectorAll('[data-live]').forEach((el) => {
-    const n = named[el.dataset.live]
-    el.hidden = !n
-    el.title = cfg.species[el.dataset.live].name + ' · ' + fmt(n)
-  })
   redraw()
 }
 function sliders() {
@@ -179,21 +181,15 @@ function sliders() {
     }
   }
 }
-function terrain() {
-  const { light, temperature, rain } = cfg.env
-  $('art').style.filter =
-    `brightness(${1 + light * 0.001}) saturate(${0.74 + Math.min(rain / 4500, 0.5)}) sepia(${Math.max(0, temperature - 26) * 0.012})`
-}
 function changeEnv(key, value) {
   if (key) cfg.env[key] = value
   dirty = true
-  terrain()
+  habitat.background()
+  habitat.paint()
   ask('environment', { env: cfg.env })
 }
 function portrait(s) {
-  const i = presets.forest.species.findIndex((x) => x.name === s.name)
-  const style = i >= 0 ? `background-position:${(i % 3) * 50}% ${Math.floor(i / 3) * 50}%` : ''
-  return `<span class="portrait${i >= 0 ? ' specimen' : ''}" style="${style}">${i < 0 ? icon(s.role ? 'paw' : 'sprout') : ''}</span>`
+  return `<span class="portrait role-${s.role}">${icon(s.role === 0 ? 'sprout' : s.role === 1 ? 'paw' : 'focus')}</span>`
 }
 function speciesRow(s, i) {
   return `<button class="species" data-edit="${i}">${portrait(s)}<span class="truncate">${esc(s.name)}<br><small>${roles[s.role]}</small></span>
@@ -202,26 +198,6 @@ function speciesRow(s, i) {
 function roster() {
   $('nSpecies').textContent = fmt(cfg.species.length + cfg.generated)
   $('speciesList').innerHTML = cfg.species.slice(0, 4).map(speciesRow).join('')
-}
-function markers() {
-  const spots = [
-    [73, 55],
-    [51, 23],
-    [24, 41],
-  ]
-  const selected = []
-  for (const role of [1, 2, 0]) {
-    const i = cfg.species.findIndex((s) => s.role === role)
-    if (i >= 0) selected.push(i)
-  }
-  $('pins').innerHTML = selected
-    .map((i, j) => {
-      const s = cfg.species[i]
-      return `<button class="pin" data-live="${i}" data-edit="${i}" style="left:${spots[j][0]}%;top:${spots[j][1]}%;--marker:${colors[s.role]}">
-    <span>${esc(s.name)}${$('countSwitch').checked ? ` · <b data-count="${i}">${fmt(named[i])}</b>` : ''}</span></button>`
-    })
-    .join('')
-  refresh()
 }
 let scale = 1,
   dx = 0,
@@ -232,15 +208,7 @@ function zoom(value, x = 0, y = 0) {
   const clamp = (v, extent) => Math.sign(v) * Math.min(Math.abs(v), (extent * (scale - 1)) / 2)
   dx = clamp(x, $('viewport').clientWidth)
   dy = clamp(y, $('viewport').clientHeight)
-  const width = Math.min($('viewport').clientWidth * 0.86, $('viewport').clientHeight * 1.88) * scale
-  Object.assign($('world').style, {
-    width: width + 'px',
-    height: width / 2 + 'px',
-    margin: 0,
-    left: `calc(50% + ${dx - width / 2}px)`,
-    top: `calc(50% + ${dy - width / 4}px)`,
-  })
-  $('world').style.setProperty('--inv', 1)
+  habitat.resize(scale, dx, dy)
   $('viewport').classList.toggle('grab', scale > 1)
   $('minus').disabled = scale <= 1
   $('plus').disabled = scale >= 4
@@ -265,26 +233,56 @@ function initViewer() {
   $('center').onclick = () => zoom(1)
   $('expand').onclick = expand
   $('layers').onclick = () => layerMenu($('layerbox').hidden)
-  $('pinSwitch').onchange = () => ($('pins').hidden = !$('pinSwitch').checked)
-  $('countSwitch').onchange = markers
-  $('gridSwitch').onchange = () => $('viewport').classList.toggle('plain', !$('gridSwitch').checked)
+  for (const [id, key] of Object.entries({
+    gridSwitch: 'grid',
+    targetSwitch: 'targets',
+    trailSwitch: 'trails',
+    riverSwitch: 'water',
+  })) {
+    $(id).onchange = () => {
+      habitat[key] = $(id).checked
+      habitat.background()
+      habitat.paint()
+    }
+  }
   const view = $('viewport')
+  const coords = (e) => {
+    const r = view.getBoundingClientRect()
+    return [e.clientX - r.left, e.clientY - r.top]
+  }
   view.onpointerdown = (e) => {
-    if (scale === 1 || e.target.closest('button,.overlay')) return
-    view.setPointerCapture(e.pointerId)
-    drag = [e.clientX - dx, e.clientY - dy]
+    if (e.target !== $('world')) return
+    if (scale > 1) view.setPointerCapture(e.pointerId)
+    drag = { x: e.clientX, y: e.clientY, dx, dy, moved: false }
   }
   view.onpointermove = (e) => {
-    if (drag) zoom(scale, e.clientX - drag[0], e.clientY - drag[1])
+    if (drag && scale > 1) {
+      const x = e.clientX - drag.x,
+        y = e.clientY - drag.y
+      if (Math.hypot(x, y) > 4) drag.moved = true
+      if (drag.moved) zoom(scale, drag.dx + x, drag.dy + y)
+    } else if (e.target === $('world') && e.pointerType === 'mouse') habitat.pick(...coords(e))
+  }
+  view.onpointerup = (e) => {
+    if (drag && !drag.moved) habitat.pick(...coords(e), true)
+    drag = null
   }
   view.onlostpointercapture = view.onpointercancel = () => (drag = null)
+  view.onpointerleave = () => {
+    habitat.hover = null
+    habitat.paint()
+    drag = null
+  }
   new ResizeObserver(fit).observe(view)
   $('play').onclick = () => setPlay(!playing)
   $('step').onclick = () => {
     setPlay(false)
     inFlight.then(() => advance(1))
   }
-  $('speed').onchange = schedule
+  $('speed').onchange = () => {
+    habitat.play(playing, Number($('speed').value))
+    schedule()
+  }
   $('restart').onclick = () =>
     confirmLoad(
       cfg,
@@ -368,7 +366,7 @@ function library() {
     <div class="tiles">${Object.values(presets)
       .map(
         (p) => `<button class="tile" data-preset="${p.biome}">
-      <img src="${picture(p.biome)}" alt=""><b>${p.name}</b><small>${p.env.temperature} °C &nbsp; · &nbsp; ${fmt(p.env.rain)} mm/yr</small></button>`
+      <span class="biome" data-biome="${p.biome}">${icon(p.biome === 'forest' ? 'tree' : p.biome === 'rainforest' ? 'rain' : p.biome === 'tundra' ? 'drop' : p.biome === 'volcanic' ? 'heat' : p.biome === 'desert' ? 'sun' : 'sprout', 24)}</span><b>${p.name}</b><small>${p.env.temperature} °C &nbsp; · &nbsp; ${fmt(p.env.rain)} mm/yr</small></button>`
       )
       .join('')}</div>
     <div class="between"><button class="outline" id="import">${icon('load')}Import setup</button>
@@ -496,7 +494,7 @@ function settings() {
     ${numberField('weather', 'Daily variation (± °C)', cfg.weather, 0, 20)}
     ${numberField('pressure', 'Feeding pressure (%)', cfg.pressure, 0, 300)}
     ${numberField('generated', 'Generated species', cfg.generated, 0, 2000000, 1)}</div>
-    <p>Add up to 2,000,000 synthetic species alongside your named species. Each has its own traits and abundance. Larger runs need more memory and may be slow on mobile.</p>
+    <p>Add up to 2,000,000 synthetic species alongside your named species. Above 12,000 individuals the field switches to moving species centres with density for the full community. Larger runs need more memory and may be slow on mobile.</p>
     <p>Use the same seed to repeat the weather and generated community. For constant temperature, set both seasonal swing and daily variation to zero.</p>
     <div class="end"><button class="primary">Apply &amp; restart</button></div></form>`
   )
@@ -505,6 +503,18 @@ function settings() {
     const values = Object.fromEntries([...new FormData(e.target)].map(([k, v]) => [k, Number(v)]))
     load({ ...cfg, ...values })
   }
+}
+async function track(index) {
+  const alive = await ask('follow', { index })
+  if (!alive) throw Error('This species has gone extinct.')
+  if (!modal.open) return
+  const a = frame.agents.find((agent) => agent.species === index)
+  if (!a) throw Error('Could not locate that species.')
+  habitat.update(frame, false)
+  habitat.selected = a.id
+  zoom(1)
+  close()
+  $('viewport').scrollIntoView({ block: 'center', behavior: 'smooth' })
 }
 function edit(i) {
   const original = cfg.species[i]
@@ -519,10 +529,18 @@ function edit(i) {
         numberField(k, label, s[k], min, max, ['initial', 'capacity'].includes(k) ? 1 : 'any')
       )
       .join('')}</div>
-    <p>Species edits start a fresh run at day 0. Growth and loss rates are daily percentages.</p>
+    <p>Edits restart at day 0. Travel and search settings apply to animals. Plants stay rooted.</p>
+    ${original && named[i] ? '<button id="track" type="button" class="outline">Track in habitat</button>' : ''}
     <div class="end">${original && cfg.species.length > 1 ? '<button class="danger" id="remove" type="button">Remove</button>' : ''}
     <button class="primary">${original ? 'Apply' : 'Add'} &amp; restart</button></div></form>`
   )
+  if ($('track')) $('track').onclick = () => track(i)
+  const showMotion = () => {
+    for (const key of ['pace', 'sight'])
+      $('editor').elements[key].parentElement.hidden = $('editor').elements.role.value === '0'
+  }
+  $('editor').elements.role.onchange = showMotion
+  showMotion()
   if ($('remove'))
     $('remove').onclick = () =>
       confirmLoad(
@@ -573,12 +591,18 @@ function browse() {
   if ($('lookup'))
     $('lookup').onsubmit = async (e) => {
       e.preventDefault()
-      const s = await ask('inspect', {
-        index: cfg.species.length + Number(new FormData(e.target).get('id')) - 1,
-      })
+      const index = cfg.species.length + Number(new FormData(e.target).get('id')) - 1
+      const s = await ask('inspect', { index })
       if ($('result'))
         $('result').textContent =
           `${s.name} · ${fmt(s.current)} now · ${fmt(s.initial)} initially · Capacity ${fmt(s.capacity)} · Optimal temperature ${s.optimum.toFixed(1)} °C · Growth ${s.growth.toFixed(2)}% per day`
+      if (s.current && $('result')) {
+        $('result').insertAdjacentHTML(
+          'beforeend',
+          ' <button id="track" class="outline">Track in habitat</button>'
+        )
+        $('track').onclick = () => track(index)
+      }
     }
 }
 
@@ -606,14 +630,14 @@ function help() {
   show(
     'Model guide',
     `<h3>Explore the forest</h3>
-    <p>The first forest opens after 365 computed days so you can see trends. Restart for day 0. At 1×, the model advances roughly one day per second. Space plays or pauses. Zoom in and drag to pan.</p>
+    <p>The first forest opens after 90 computed days so you can see trends. Restart for day 0. At 1×, the model advances roughly one day per second. Space plays or pauses. Zoom in and drag to pan. Hover or tap to inspect an organism. Tap again to release it. The dotted ring shows search range. A line points to the current target or threat.</p>
     <h3>What changes each day</h3>
     <p>Each species has one population. Plants depend on light and soil. Herbivores share plant resources and predators share herbivores. Temperature, moisture, crowding and feeding losses affect the daily update. Counts are rounded for display.</p>
     <p>Temperature is a baseline with seasonal variation and seeded daily fluctuations set in Advanced settings. Rainfall is an annual input to a moisture index. Feeding pressure scales grazing and predation losses.</p>
     <h3>Repeat a run</h3>
     <p>Environment edits apply on the next day. Changes to species or run settings restart the model. Save to resume locally. JSON captures the current setup, and CSV includes conditions for up to 36,501 recorded days.</p>
     <h3>Scope and limits</h3>
-    <p>This is an illustrative population model. Names, traits and interactions are examples without field calibration. The artwork and marker locations are schematic. The model has no spatial movement, genetics or species-specific food web. Use measured data and validate against independent observations before drawing real-world conclusions.</p>`
+    <p>This is an illustrative population model. Names, traits and interactions are examples without field calibration. The field tracks rounded individuals, with local feeding, escape and water seeking. Above 12,000 individuals the run switches to species centres and density. This mode omits individual encounters. Neither mode models genetics or a calibrated food web. Use measured data and validate against independent observations before drawing real-world conclusions.</p>`
   )
 }
 
@@ -655,7 +679,8 @@ document.addEventListener('click', (e) => {
 document.addEventListener('keydown', (e) => {
   if (modal.open) return
   if (e.key === 'Escape') {
-    if (!$('layerbox').hidden) layerMenu(false)
+    if (habitat.selected) habitat.clear()
+    else if (!$('layerbox').hidden) layerMenu(false)
     else if (document.querySelector('.scene.big')) expand()
   }
   if (e.code === 'Space' && e.target === document.body) {
@@ -723,5 +748,49 @@ function compareData() {
   }
 }
 
+function applyTheme(key) {
+  const t = themes[key]
+  document.documentElement.dataset.theme = key
+  document.querySelector('meta[name=theme-color]').content = t.accent
+  $('themeName').textContent = t.label
+  colors.splice(0, 3, ...t.roles)
+  colors.forEach((v, i) => document.documentElement.style.setProperty('--role' + i, v))
+  const labels = roles
+    .map((r, i) => `<span><i class="dot" style="--dot:var(--role${i})"></i>${r}s</span>`)
+    .join('')
+  $('fieldKey').innerHTML = labels + '<small>Tap an organism to track it</small>'
+  document.querySelectorAll('#legend i').forEach((el, i) => el.style.setProperty('--dot', colors[i]))
+  habitat.background()
+  habitat.paint()
+  redraw()
+}
+$('theme').onclick = () => {
+  show(
+    'Color theme',
+    `<div class="palette">${Object.entries(themes)
+      .map(
+        ([key, t]) =>
+          `<button data-choice="${key}" data-theme="${key}" aria-pressed="${document.documentElement.dataset.theme === key}"><span class="swatches"></span>${t.label} ${document.documentElement.dataset.theme === key ? icon('check') : ''}</button>`
+      )
+      .join('')}</div>`
+  )
+  for (const el of document.querySelectorAll('[data-choice]'))
+    el.onclick = () => {
+      applyTheme(el.dataset.choice)
+      close()
+      try {
+        localStorage.setItem('ecosim-theme', el.dataset.choice)
+      } catch {
+        notice('Theme applied for this visit.')
+      }
+    }
+}
 initViewer()
+let preference
+try {
+  preference = localStorage.getItem('ecosim-theme')
+} catch {
+  preference = null
+}
+applyTheme(Object.hasOwn(themes, preference) ? preference : 'lagoon')
 load(cfg, null, true)

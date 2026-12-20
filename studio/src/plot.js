@@ -26,7 +26,8 @@ export function plot(canvas, history, hidden = new Set(), pointer = null) {
   const ceiling = Math.ceil(peak / 4 / unit) * unit * 4
   const y = (v) => bottom - ((bottom - top) * v) / ceiling
   pen.font = '12px Segoe UI, sans-serif'
-  pen.fillStyle = '#67776f'
+  const styles = getComputedStyle(document.documentElement)
+  pen.fillStyle = styles.getPropertyValue('--muted')
   pen.textAlign = 'right'
   pen.textBaseline = 'middle'
   pen.lineWidth = 1
@@ -34,7 +35,7 @@ export function plot(canvas, history, hidden = new Set(), pointer = null) {
   for (let i = 0; i <= 4; i++) {
     const v = (i * ceiling) / 4
     pen.fillText(compact.format(v), left - 10, y(v))
-    pen.strokeStyle = '#dbe3dd'
+    pen.strokeStyle = styles.getPropertyValue('--line')
     pen.beginPath()
     pen.moveTo(left, y(v))
     pen.lineTo(right, y(v))
@@ -97,6 +98,6 @@ export function plot(canvas, history, hidden = new Set(), pointer = null) {
   }
   canvas.setAttribute(
     'aria-label',
-    `${unitLabel} ${row.day}. ${shown.map((g) => roles[g] + 's ' + count(row.totals[g])).join(', ')}`
+    `${unitLabel} ${row.day}. ${shown.map((g) => labels[g] + ' ' + count(row.totals[g])).join(', ')}`
   )
 }

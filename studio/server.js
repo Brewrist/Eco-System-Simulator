@@ -1,10 +1,14 @@
 import { createServer } from 'node:http'
 import { readFile } from 'node:fs/promises'
-const types = { html: 'text/html', css: 'text/css', js: 'text/javascript', webp: 'image/webp' }
+const types = { html: 'text/html', css: 'text/css', js: 'text/javascript' }
 const port = Number(process.env.PORT || 4173)
 createServer(async (req, res) => {
+  if (req.url === '/favicon.ico') {
+    res.writeHead(204).end()
+    return
+  }
   const path = req.url === '/' ? 'index.html' : req.url.slice(1)
-  if (!/^(index\.html|style\.css|src\/[a-z]+\.js|assets\/[a-z]+\.webp)$/.test(path)) {
+  if (!/^(index\.html|style\.css|src\/[a-z]+\.js)$/.test(path)) {
     res.writeHead(404).end()
     return
   }

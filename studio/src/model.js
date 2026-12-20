@@ -72,7 +72,7 @@ export class Community {
     return { ...s, name: s.name ?? `${roles[s.role]} #${j + 1}`, current: this.population[i] }
   }
 
-  step() {
+  step(local = null) {
     const { cfg, totals, population } = this
     const { env } = cfg
     const t = this.day++
@@ -105,7 +105,9 @@ export class Community {
       const fit = 1 / (1 + dt * dt + dw * dw)
       const supply = food[group] * fit
       const births = this.growth[i] * supply
-      const losses = this.loss[i] + pred[group] + 0.055 * (1 - fit) + (group ? 0.026 * (1 - food[group]) : 0)
+      const contact = local ? 0.012 * local.stress[i] + (0.008 * local.attacks[i] * cfg.pressure) / 100 : 0
+      const losses =
+        contact + this.loss[i] + pred[group] + 0.055 * (1 - fit) + (group ? 0.026 * (1 - food[group]) : 0)
       // Bounded density dependence also handles initial abundance above capacity.
       const next = (count * (1 + births)) / (1 + losses + (births * count) / this.capacity[i])
       population[i] = next < 0.5 ? 0 : next

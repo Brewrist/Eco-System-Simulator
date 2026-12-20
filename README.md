@@ -2,7 +2,7 @@
 
 Explore population dynamics in six editable habitats. Start with a forest, tundra, rainforest, desert, savanna or volcanic landscape. Adjust the environment, create species, save checkpoints and compare a run with observations.
 
-![Temperate forest habitat](studio/assets/forest.webp)
+Follow individual grazers, hunters and plants in the live habitat. Toggle movement trails and targets, inspect feeding and hydration, or switch between Lagoon, Daylight, Dusk and Ember. Studio uses code and browser drawing primitives throughout.
 
 ## Launch Studio
 

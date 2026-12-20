@@ -1,11 +1,10 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="lagoon">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#14684b">
 <meta name="description" content="Explore a model ecosystem, change climate conditions and track individual species populations over time.">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 44 44'%3E%3Cpath fill='%23137050' d='M22 42 3 31v-8l19 11 19-11v8zM22 30 3 19v-7q16-.4 19 18M23 30Q16 6 41 2v17z'/%3E%3C/svg%3E">
 <title>EcoSim · Ecosystem simulator</title>
 <link rel="stylesheet" href="./style.css">
 </head>
@@ -23,7 +22,7 @@
    <button id="library" data-icon="library">Ecosystems</button>
    <button id="analytics" data-icon="chart">Analytics</button>
   </nav>
-  <div class="tools"><button id="saves" data-icon="folder">My saves</button><i></i><button id="help" class="square" data-icon="help" aria-label="Model guide" title="Model guide"></button></div>
+  <div class="tools"><button id="theme" title="Color theme" aria-label="Color theme"><span class="swatches"></span><span id="themeName">Lagoon</span></button><i></i><button id="saves" data-icon="folder">My saves</button><i></i><button id="help" class="square" data-icon="help" aria-label="Model guide" title="Model guide"></button></div>
  </div>
 </header>
 <main class="shell">
@@ -34,17 +33,16 @@
  <div class="workspace">
   <section class="card scene" aria-label="Habitat viewer">
    <div id="viewport">
-    <div id="world"><img alt="" draggable="false" id="art"><div id="pins"></div></div>
+    <canvas id="terrain" aria-hidden="true"></canvas><canvas id="world" aria-label="Live habitat. Tap an organism to track its activity." tabindex="0"></canvas><div id="inspector" hidden></div>
     <div class="overlay topleft">
      <button class="outline" id="layers" data-icon="simulation" aria-expanded="false">Layers</button>
      <div id="layerbox" class="card" hidden>
-      <label><input type="checkbox" id="pinSwitch" checked>Species markers</label>
-      <label><input type="checkbox" id="countSwitch">Live populations</label>
+      <label><input type="checkbox" id="trailSwitch" checked>Movement trails</label><label><input type="checkbox" id="targetSwitch">Targets &amp; threats</label><label><input type="checkbox" id="riverSwitch" checked>Waterway</label>
       <label><input type="checkbox" id="gridSwitch" checked>Background grid</label>
      </div>
     </div>
     <button class="overlay outline square topright" id="expand" title="Expand view" aria-label="Expand view" data-icon="expand"></button>
-    <div class="compass" aria-hidden="true">N<svg viewBox="0 0 40 40"><circle cx="20" cy="20" r="16" stroke="#8c9e93" fill="none"/><path fill="#203e34" d="M20 1 26 26 20 22 14 26Z"/><path fill="#a4b5aa" d="M20 39 26 26 20 22 14 26Z"/></svg></div>
+    <div id="activity"></div>
     <div class="overlay zoom">
      <button id="plus" data-icon="plus" title="Zoom in" aria-label="Zoom in"></button>
      <button id="minus" data-icon="minus" title="Zoom out" aria-label="Zoom out"></button>
@@ -52,7 +50,7 @@
     </div>
     <div id="busy" hidden>Preparing community…</div>
    </div>
-   <div class="playback">
+   <div id="fieldKey"></div><div class="playback">
     <div class="time"><span data-icon="calendar"></span><strong id="day">Day 0</strong><span id="year">Year 1</span></div>
     <div class="buttons">
      <button class="square" id="restart" title="Restart from day 0" aria-label="Restart from day 0" data-icon="reset"></button>

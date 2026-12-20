@@ -141,10 +141,19 @@ test('sparse observations align by recorded day with independent absolute errors
 test('one producer at its optimum matches the hand-computed daily update', () => {
   const cfg = { ...forest(), weather: 0, seasonality: 0 }
   cfg.env = { temperature: 20, light: 5, rain: 700, humidity: 50, fertility: 100 }
-  cfg.species = [{
-    name: 'Example grass', role: 0, initial: 100, capacity: 200,
-    growth: 10, loss: 0, optimum: 20, tolerance: 10, moisture: 50
-  }]
+  cfg.species = [
+    {
+      name: 'Example grass',
+      role: 0,
+      initial: 100,
+      capacity: 200,
+      growth: 10,
+      loss: 0,
+      optimum: 20,
+      tolerance: 10,
+      moisture: 50,
+    },
+  ]
   // Fit = 1, resources = 0.5 × 1.2, births = 0.06, loss = 0.
   const actual = run(cfg, 1).population[0]
   assert.ok(Math.abs(actual - 106 / 1.03) < 1e-6)

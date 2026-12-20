@@ -1,6 +1,14 @@
-# Studio population model v1
+# Studio population model with live movement
 
-This discrete-time model is an exploratory tool. Preset names, starting counts and rates are examples. No field observations were used to estimate them. All species in each feeding group draw on one shared resource pool. One day is one synchronous update. Display rounding never feeds back into the calculation.
+This discrete-time model is an exploratory tool. Preset names, starting counts and rates are examples. No field observations were used to estimate them. All species in each feeding group draw on one shared resource pool. One day is one population update. The underlying abundances are continuous. In individual mode the nearest integer count per species determines the size of the spatial simulation.
+
+## Movement and encounters
+
+The [field](src/field.js) runs in the worker on a 1,200 by 660 plane with three movement steps per simulated day. Animals search a grid of 80-unit cells for plants or prey. Nearby hungry hunters cause herbivores to flee. Thirst sends animals to the river, whose width varies with rainfall. A grazer or hunter must come within 11 units of a target to feed. A given target can be bitten once per day. Movement speed is the configured pace with individual variation and adjustments for flight, feeding or wading. Roots stay fixed. Plant moisture depends on humidity, rainfall and river distance. The drawing interpolates the three computed segments. Trail and overlay options never affect the worker.
+
+Local encounters affect the next abundance update via an additional loss term. For an animal the stress value is the sum of the positive shortfalls below food 0.36 and water 0.30. For a plant it is the positive shortfall below moisture 0.40. The per-species term is 0.012 times mean stress plus 0.008 times the fraction bitten times feeding pressure q. Encounters do not instantly kill targets. During reconciliation the most depleted and exposed agents are removed first. New agents spawn near survivors.
+
+Above 12,000 rounded individuals the field switches to a coarser model for the rest of that run. It tracks a seeded centre per species. Animal centres follow bounded paths influenced by light and speed. There are no local encounters or spatial loss terms in this mode. The display samples centres and overlays an 80 by 44 grid counting all living species. The two modes can produce different population trajectories. Use the same mode for comparisons.
 
 ## Daily forcing
 
@@ -29,22 +37,22 @@ For abundance N, capacity K and daily rates g and m (each divided by 100), compu
 
 ```
 b = g × f × fit
-d = m + p + 0.055 (1 − fit) + starvation
+d = m + p + 0.055 (1 − fit) + starvation + local loss
 starvation = 0 for producers, 0.026 (1 − f) otherwise
 next = N (1 + b) / (1 + d + b N / K)
 ```
 
-Values below 0.5 become zero and stay extinct. Capacity controls density dependence. It is possible to initialize above capacity. All populations read the same beginning-of-day totals. Updates are linear in the number of species. The seed, order, model version and environmental inputs must match for replay. The same runtime is recommended for exact floating-point comparisons.
+Values below 0.5 become zero and stay extinct. Capacity controls density dependence. It is possible to initialize above capacity. All populations read the same beginning-of-day totals. The population pass is linear in the number of species. Local search cost depends on neighbourhood density. The seed, order, model version and environmental inputs must match for replay. The same runtime is recommended for exact floating-point comparisons.
 
 ## Scientific boundaries
 
-Grazing and predation are aggregated pressures. Food flux is not mass-balanced. Pressure changes prey losses without enforcing a corresponding conversion into consumer growth. The model omits explicit food-web edges, age and sex structure, migration, spatial geometry, evolution, nutrient cycles and observation uncertainty. The volcanic example has no eruption physics. Artwork, traits and illustrative species assemblages cannot establish that taxa coexist.
+Grazing and predation are aggregated pressures. Food flux is not mass-balanced. Pressure changes prey losses without enforcing a corresponding conversion into consumer growth. The model omits explicit food-web edges, age and sex structure, migration, measured terrain, evolution, nutrient cycles and observation uncertainty. The volcanic example has no eruption physics. Simulated locations, traits and illustrative species assemblages cannot establish that taxa coexist.
 
 Before using a controlled system, define the observational unit and sampling footprint, measure starting populations, forcing and resource flows, and specify the hypothesized interactions. Decide whether these equations are adequate. Replace them and increment the schema version if necessary. Document sources, fit on a training period, measure sensitivity and compare against a held-out period with uncertainty estimates and simple baselines. An error summary alone cannot validate the model.
 
 ## Extending the implementation
 
 - Add presets and validated input bounds in [data.js](src/data.js).
-- Keep numerical changes isolated in [model.js](src/model.js). Add a hand-checkable test and a checkpoint continuation test in [tests](tests/model.test.js).
-- The [worker](src/worker.js) owns populations. It transfers aggregates and named counts each day. Full population copies are reserved for checkpoints.
+- Keep population changes in [model.js](src/model.js) and spatial changes in [field.js](src/field.js). Add a hand-checkable test and a checkpoint continuation test in [tests](tests/model.test.js).
+- The [worker](src/worker.js) owns populations. It transfers aggregates, named counts and the visible agent records each day. Full population copies are reserved for checkpoints.
 - Update [storage](src/storage.js), exports and compatibility tests when changing the schema. Keep calibration data separate from the illustrative presets.

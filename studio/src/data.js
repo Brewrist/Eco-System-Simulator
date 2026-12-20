@@ -15,6 +15,8 @@ export const traits = {
   optimum: ['Optimal temp. (°C)', -60, 70],
   tolerance: ['Temp. tolerance (°C)', 1, 100],
   moisture: ['Optimal moisture (%)', 0, 100],
+  pace: ['Travel per step (units)', 1, 20],
+  sight: ['Search radius (units)', 10, 80],
 }
 
 export function wetness(env) {
@@ -29,6 +31,8 @@ export function makeSpecies(name, role, env, initial) {
     growth: [12, 8, 6][role],
     loss: [1.5, 1.1, 0.9][role],
     optimum: env.temperature,
+    pace: role === 2 ? 13 : 9,
+    sight: 78,
     tolerance: 18,
     moisture: Math.round(wetness(env)),
   }
@@ -38,7 +42,9 @@ function preset(biome, name, values, names, seed) {
   const env = Object.fromEntries(Object.keys(controls).map((k, i) => [k, values[i]]))
   const species = names.split('|').map((label, i) => {
     const role = [1, 2, 2, 1, 1, 2, 0, 0, 0][i]
-    const s = makeSpecies(label, role, env, [420, 70, 132, 516, 750, 86, 880, 685, 1290][i])
+    const s = makeSpecies(label, role, env, [63, 12, 21, 76, 110, 14, 131, 104, 192][i])
+    s.pace = [11, 14, 12, 13, 7, 17, 9, 9, 9][i]
+    s.sight = [67, 80, 72, 60, 48, 80, 78, 78, 78][i]
     s.optimum += i - 4
     s.tolerance = 14 + i
     s.growth += [-1, -1, 1, 2, 3, 0, -2, -1, 4][i]
@@ -128,7 +134,19 @@ export function validate(cfg) {
     seen.add(name.toLowerCase())
     const out = { name, role: number(s.role, 0, 2, 'Role', true) }
     for (const [key, [field, min, max]] of Object.entries(traits))
-      out[key] = number(s[key], min, max, field, ['initial', 'capacity'].includes(key))
+      out[key] = number(
+        s[key] === undefined && key === 'pace'
+          ? s.role === 2
+            ? 13
+            : 9
+          : s[key] === undefined && key === 'sight'
+            ? 78
+            : s[key],
+        min,
+        max,
+        field,
+        ['initial', 'capacity'].includes(key)
+      )
     return out
   })
   return {
